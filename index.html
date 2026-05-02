@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563EB" />
+  <title>SmartRoute</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js (OCR) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: { 50:'#eff6ff',100:'#dbeafe',200:'#bfdbfe',300:'#93c5fd',400:'#60a5fa',500:'#3b82f6',600:'#2563eb',700:'#1d4ed8',800:'#1e40af',900:'#1e3a8a' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #0F172A; }
+
+    /* Tabs */
+    .tab-btn { flex: 1; padding: 0.8rem; font-size: 0.95rem; font-weight: 700; color: #64748B; border-bottom: 3px solid transparent; background: white; cursor: pointer; transition: 0.2s; }
+    .tab-btn.tab-active { color: #2563EB; border-bottom-color: #2563EB; }
+
+    /* Autocomplete */
+    .autocomplete-item { padding: 0.75rem 1rem; border-bottom: 1px solid #E2E8F0; cursor: pointer; }
+    .autocomplete-item:hover { background: #F1F5F9; }
+    .autocomplete-item:last-child { border-bottom: none; }
+
+    /* Cards Configurar */
+    .stop-card-config { background: white; border-radius: 0.75rem; padding: 0.8rem; border: 1px solid #E2E8F0; display: flex; align-items: center; gap: 0.75rem; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+    .stop-number { width: 2rem; height: 2rem; border-radius: 50%; background: #EFF6FF; color: #2563EB; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 0.9rem;}
+    .stop-address { font-size: 0.9rem; font-weight: 600; color: #1E293B; line-height: 1.3; }
+    .btn-remove { padding: 0.5rem; border-radius: 0.5rem; color: #EF4444; background: #FEF2F2; border: 1px solid #FECACA; cursor: pointer; flex-shrink: 0; font-weight: 700; }
+    
+    .badge-urgente { font-size: 0.7rem; font-weight: 700; color: #DC2626; background: #FEF2F2; border: 1px solid #FECACA; padding: 0.15rem 0.5rem; border-radius: 9999px; display: inline-block; margin-top:0.2rem;}
+
+    /* Cards Ruta */
+    .stop-card { background: white; border-radius: 1rem; padding: 1rem; border: 1px solid #E2E8F0; margin-bottom: 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .stop-card.delivered { opacity: 0.6; }
+
+    .status-dot { width: 0.75rem; height: 0.75rem; border-radius: 50%; flex-shrink: 0; margin-top: 0.35rem; }
+    .status-pending  { background: #F59E0B; box-shadow: 0 0 0 3px #FEF3C7; }
+    .status-delivered{ background: #22C55E; box-shadow: 0 0 0 3px #DCFCE7; }
+    .status-incident { background: #EF4444; box-shadow: 0 0 0 3px #FEE2E2; }
+
+    .status-btn { flex: 1; padding: 0.6rem 0.25rem; border-radius: 0.5rem; font-size: 0.8rem; font-weight: 700; border: 1px solid #E2E8F0; background: #F8FAFC; color: #64748B; cursor: pointer; }
+    .status-btn.active-pending  { background: #FFFBEB; border-color: #FCD34D; color: #B45309; }
+    .status-btn.active-delivered{ background: #F0FDF4; border-color: #86EFAC; color: #166534; }
+    .status-btn.active-incident { background: #FFF1F2; border-color: #FCA5A5; color: #991B1B; }
+
+    .btn-navigate { display: flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.8rem; border-radius: 0.75rem; font-size: 0.95rem; font-weight: 700; background: #2563EB; color: white; text-decoration: none; border: none; cursor: pointer; text-transform: uppercase; width: 100%; margin-top: 0.5rem;}
+    
+    #map { width: 100%; height: 40vh; background: #E2E8F0; z-index: 10; }
+
+    /* Toast */
+    #toast-container { position: fixed; bottom: 5rem; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none; width: 90%; max-width: 400px; }
+    .toast { padding: 0.75rem 1rem; border-radius: 0.75rem; font-size: 0.9rem; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.15); opacity: 0; transform: translateY(1rem); transition: all 0.3s; background: #1E293B; color: white; text-align: center;}
+    .toast-visible { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+
+<body class="min-h-screen pb-20">
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+    <div class="flex items-center justify-between px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M1.5 8.5A1.5 1.5 0 013 7h13.5a1.5 1.5 0 011.5 1.5v.793l1.724 1.149A1.5 1.5 0 0120.5 11.5V15a1.5 1.5 0 01-1.5 1.5H18a2.5 2.5 0 01-5 0H9a2.5 2.5 0 01-5 0H3A1.5 1.5 0 011.5 15V8.5z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-slate-900 text-lg tracking-tight">SmartRoute</h1>
+          <p class="text-xs text-slate-500 font-semibold mt-0.5" id="gps-status">GPS: Esperando...</p>
+        </div>
+      </div>
+      <button id="btn-nueva-ruta" class="font-bold text-sm text-brand-600 bg-brand-50 border border-brand-200 px-3 py-2 rounded-lg active:scale-95">
+        NUEVA
+      </button>
+    </div>
+    <!-- Tabs -->
+    <div class="flex border-t border-slate-100" role="tablist">
+      <button class="tab-btn tab-active" data-tab="configurar">📋 CONFIGURAR</button>
+      <button class="tab-btn" data-tab="enruta">🚐 EN RUTA</button>
+    </div>
+  </header>
+
+  <!-- PANEL: CONFIGURAR -->
+  <section id="panel-configurar" data-panel="configurar" class="px-4 pt-4 pb-8">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+      <h2 class="font-bold text-slate-800 mb-3 text-sm uppercase tracking-wide">Añadir Parada</h2>
+      <form id="form-parada" novalidate>
+        
+        <div class="mb-3 relative">
+          <label class="block text-xs font-semibold text-slate-500 mb-1.5">Dirección de entrega</label>
+          <div class="flex gap-2">
+            <input type="text" id="input-direccion" placeholder="Ej: Calle Gran Vía 1, Madrid" autocomplete="off" required class="w-full px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 text-slate-900 font-semibold text-sm focus:outline-none focus:border-brand-500 focus:bg-white" />
+            <!-- Botón OCR -->
+            <label for="ocr-camera-input" class="flex flex-col items-center justify-center px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-xs cursor-pointer active:scale-95 hover:bg-indigo-100 flex-shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mb-0.5" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M4 5a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.586a1 1 0 01-.707-.293l-1.121-1.121A2 2 0 0011.172 3H8.828a2 2 0 00-1.414.586L6.293 4.707A1 1 0 015.586 5H4zm6 9a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" />
+              </svg>
+              Carta
+            </label>
+            <input type="file" id="ocr-camera-input" accept="image/*" capture="environment" class="hidden" aria-hidden="true" />
+          </div>
+
+          <!-- Resultados Autocompletado -->
+          <div id="autocomplete-results" class="absolute z-50 w-full bg-white border border-slate-200 rounded-lg shadow-lg hidden max-h-60 overflow-y-auto mt-1"></div>
+        </div>
+
+        <!-- Estado OCR -->
+        <div id="ocr-status" class="hidden mb-3 flex items-center gap-2 text-xs font-semibold">
+          <span id="ocr-status-icon">⏳</span><span id="ocr-status-text">Procesando...</span>
+        </div>
+
+        <!-- Toggle Urgente -->
+        <div class="flex items-center justify-between bg-slate-50 rounded-lg px-4 py-3 mb-4 border border-slate-200">
+          <div>
+            <p class="font-bold text-slate-800 text-sm">🔴 Urgente</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="toggle-urgente" class="sr-only peer" />
+            <div class="w-12 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
+          </label>
+        </div>
+
+        <button type="submit" id="btn-add-stop" class="w-full py-3.5 rounded-lg bg-slate-800 text-white font-bold text-sm shadow-sm active:scale-95 transition-transform">
+          + AÑADIR DIRECCIÓN
+        </button>
+      </form>
+    </div>
+
+    <div class="mb-4">
+      <h2 class="font-bold text-slate-800 text-xs uppercase tracking-wide mb-2">Lista (<span id="stop-count">0</span>)</h2>
+      <div id="lista-paradas-config" class="flex flex-col gap-2"></div>
+    </div>
+  </section>
+
+  <!-- PANEL: EN RUTA -->
+  <section id="panel-enruta" data-panel="enruta" class="hidden">
+    <div id="map"></div>
+    <div id="route-summary" class="hidden bg-brand-600 text-white px-4 py-3 flex items-center justify-between shadow-sm">
+      <div>
+        <p class="text-xs font-semibold text-brand-200">RUTA LISTA</p>
+        <p class="font-bold text-sm" id="route-summary-text"></p>
+      </div>
+      <div class="text-2xl">✅</div>
+    </div>
+    <div class="px-4 pt-4 pb-8">
+      <div id="lista-paradas-ruta"></div>
+    </div>
+  </section>
+
+  <!-- BOTÓN FLOTANTE OPTIMIZAR -->
+  <div id="bottom-bar" class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-3 z-30">
+    <button id="btn-optimizar" disabled class="w-full py-4 rounded-xl bg-brand-600 text-white font-bold text-base shadow-md active:scale-95 disabled:opacity-50 flex justify-center gap-2 transition-all">
+      📍 CALCULAR RUTA
+    </button>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <!-- MODULOS SIN ES-MODULES PARA EVITAR CORS EN LOCAL -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  
+  <script src="./firebase.js"></script>
+  <script src="./maps.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
